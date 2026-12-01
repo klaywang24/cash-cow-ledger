@@ -207,6 +207,24 @@ def verdict_from(traded, holes, have, last, inception):
     return 0, "FRESH", {"expected": expected, "holes": holes}
 
 
+def recheck_future_on_live_clock(code, label, info, res, have, last, inception, judged_at, now_et):
+    """The pinned schedule clock is a STALENESS floor, not a ceiling for future-dating.
+
+    evaluation_time() rolls a scheduled run back to midnight so a late-started job never
+    races the 17:30 writer. But the same rollback made a 09:00 job that GitHub started at
+    23:26 (2026-11-30) treat that day's honest 17:30 row as "from the future". A row can only
+    be future-dated if it is later than the last session completed by the LIVE clock, so a
+    FUTURE_DATED verdict reached on the pinned clock is re-judged on the live one. Every
+    other verdict stands as it was: STALE and GAP stay on the pinned clock on purpose.
+    """
+    if label != "FUTURE_DATED" or judged_at == now_et:
+        return code, label, info
+    traded, holes = calendar_from(res, now_et)
+    if not traded:
+        return code, label, info
+    return verdict_from(traded, holes, have, last, inception)
+
+
 def main():
     inception = cfg["meta"].get("inception_date")
     if not inception:
@@ -245,6 +263,8 @@ def main():
     have = {r["date"] for r in rows}
     last = rows[-1]["date"]
     code, label, info = verdict_from(traded, holes, have, last, inception)
+    code, label, info = recheck_future_on_live_clock(
+        code, label, info, res, have, last, inception, judged_at, now_et)
 
     if label == "STALE":
         print(f"STALE (ledger): the last completed US trading day is {info['expected']} but the "
@@ -414,6 +434,29 @@ def selftest():
         ("+ 开账日之前的交易日不算缺口（台账那时还不存在）",
          (["2026-07-15", "2026-08-17"], []), {"2026-08-17"}, "2026-08-17", (0, "FRESH")),
     ]
+    # 2026-11-30 事故：09:00 定时班被 GitHub 拖到 23:26 才启动，钟被钉回当天零点，
+    # 把当天 17:30 诚实写入的行误判为未来日期。未来日期必须按实时钟复核。
+    late = at("2026-11-30T23:26")
+    pinned = evaluation_time(late, "schedule")
+    res_l = payload([bar(d, 3e7, 700.0, 701.0)
+                     for d in ["2026-11-24", "2026-11-25", "2026-11-27", "2026-11-30"]])
+    live_cases = [
+        ("🔴 2026-11-30 迟到定时班：当天 17:30 的行诚实 ⇒ 按实时钟复核后 FRESH 退 0",
+         {"2026-11-24", "2026-11-25", "2026-11-27", "2026-11-30"}, "2026-11-30", (0, "FRESH")),
+        ("+ 真·未来日期在实时钟下照样抓：台账多出 12-01 ⇒ FUTURE_DATED 退 1",
+         {"2026-11-24", "2026-11-25", "2026-11-27", "2026-11-30", "2026-12-01"}, "2026-12-01",
+         (1, "FUTURE_DATED")),
+        ("+ 钉回零点仍管陈旧：迟到班里台账停在 11-25 ⇒ STALE 退 1，不被实时钟放宽",
+         {"2026-11-24", "2026-11-25"}, "2026-11-25", (1, "STALE")),
+    ]
+    for name, have_l, last_l, want in live_cases:
+        tr, ho = calendar_from(res_l, pinned)
+        c, l, i = verdict_from(tr, ho, have_l, last_l, INC)
+        c, l, _ = recheck_future_on_live_clock(c, l, i, res_l, have_l, last_l, INC, pinned, late)
+        got = (c, l)
+        mark = "✅" if got == want else "❌"
+        ok += got == want
+        print(f"  {mark} {name}\n       期望 {want}\n       实得 {got}")
     for name, (traded, holes), have, last, want in verdicts:
         code, label, _ = verdict_from(traded, holes, have, last, INC)
         got = (code, label)
@@ -421,7 +464,7 @@ def selftest():
         ok += got == want
         print(f"  {mark} {name}\n       期望 {want} / 实得 {got}")
 
-    total = len(cases) + len(cal) + len(verdicts)
+    total = len(cases) + len(cal) + len(verdicts) + len(live_cases)
     print(f"\n{'✅' if ok == total else '❌'} selftest {ok}/{total} 过")
     return 0 if ok == total else 1
 
