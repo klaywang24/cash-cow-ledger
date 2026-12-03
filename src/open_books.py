@@ -32,6 +32,9 @@ def main():
     if CONSTITUENTS.exists():
         print("Ledger already open — opening is a one-time action, skipping."); return
 
+    from src.daily_level import require_settled_bar
+    require_settled_bar(today.isoformat())
+
     # Take the constituents from the latest build_portfolio run (produced in the same workflow)
     files = sorted(glob.glob(str(ROOT / "output/book1_index_*.csv")))
     if not files:

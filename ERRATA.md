@@ -116,3 +116,7 @@ Commit e4c4d6b recorded 106.8387 for December 2. Scheduled run 46934397927 compu
 Independent Longbridge recomputation: 106.63119087720. A fresh Yahoo download: 106.6311915764. Difference from the ledger: -0.2075091228, beyond 0.05. Current per-stock prices agree; original per-stock inputs were not logged. Under section 9.1 the published numeric row remains unchanged.
 
 The writer now rejects today's bars before 17:00 New York with a nonzero exit, including early-close dates. Explicit UTC schedules are 22:30 and 00:30 next day (17:30/19:30 EST; 18:30/20:30 EDT). Offline regression tests cover both seasons, boundaries, midnight, future dates and unchanged files on refusal. Future writes log per-stock inputs.
+
+### 2026-12-02 extended audit: December 1 also affected
+
+Commit adba425 recorded December 1 at 11:31 EST (run 46692144754, 16:31 UTC), level 106.5971 versus independent closing recomputation 106.5614663927. The difference -0.0356336073 was within 0.05, so numerical review missed the intraday write. Published numbers remain unchanged. Commit-time screening of all first additions since inception found intraday writes on December 1 and 2; the August date-label incident remains separately documented. Commit times cannot prove all historical fetch times. Opening and reconstitution writers now also enforce the settlement gate; read-only reconstitution dry runs remain available.

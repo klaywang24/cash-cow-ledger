@@ -35,6 +35,23 @@ def run():
             except ValueError:
                 pass
         assert p.read_bytes() == before
+    # Other writers must call the same gate before fetching/writing.
+    from src import open_books as ob, reconstitute as rc
+    with tempfile.TemporaryDirectory() as d:
+        with patch.object(ob, "CONSTITUENTS", Path(d)/"absent"), patch.object(m, "require_settled_bar", side_effect=ValueError("unsettled")) as gate:
+            try:
+                ob.main()
+                raise AssertionError("opening bypassed settlement")
+            except ValueError:
+                pass
+            assert gate.called and not list(Path(d).iterdir())
+    with patch.object(rc, "load_review_log", return_value=[]), patch.object(m, "require_settled_bar", side_effect=ValueError("unsettled")) as gate:
+        try:
+            rc.main(today=dt.date(2027,1,4), sessions=["2027-01-04"])
+            raise AssertionError("reconstitution bypassed settlement")
+        except ValueError:
+            pass
+        assert gate.called
     print("PASS settlement gate: winter/summer, boundary, midnight, future, no write")
 
 if __name__ == "__main__":

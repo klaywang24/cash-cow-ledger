@@ -47,7 +47,8 @@ def run_review(constituents, ranking, prices, tmp):
     try:
         buf = io.StringIO()
         with redirect_stdout(buf):
-            rc.main(today=DAY, sessions=JAN, px=prices)
+            rc.main(today=DAY, sessions=JAN, px=prices,
+                    settlement_now=dt.datetime.combine(DAY, dt.time(18), tzinfo=rc.ET))
         out = buf.getvalue()
         rows = list(csv.DictReader(open(con)))
         div = D.divisor_on(DAY.isoformat())

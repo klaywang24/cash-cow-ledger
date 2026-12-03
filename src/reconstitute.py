@@ -184,7 +184,7 @@ def review_due(today, sessions, register, review_months):
 
 
 # ---------- main ----------
-def main(today=None, sessions=None, px=None, dry_run=False):
+def main(today=None, sessions=None, px=None, dry_run=False, settlement_now=None):
     global DRY_RUN
     DRY_RUN = dry_run
     R = cfg["rules"]
@@ -224,6 +224,10 @@ def main(today=None, sessions=None, px=None, dry_run=False):
               f"reconstitute on a later day's ranking.\n"
               f"   A human decision is required — see the missed-review policy gap flagged "
               f"alongside this gate."); return 1
+
+    if not dry_run:
+        from src.daily_level import require_settled_bar
+        require_settled_bar(today.isoformat(), settlement_now)
 
     ranking = latest_ranking()
     if not ranking:
