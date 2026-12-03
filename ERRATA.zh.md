@@ -83,3 +83,11 @@ GRMN **不**追溯补入:回改开账记录会让前向台账失去存在的意�
 ## 2026-11-23 · Download cache lock
 
 The daily download reported MO OperationalError(database is locked), leaving no usable close. Downloads now run serially to avoid concurrent cache access. Prices, date checks and historical rows are unchanged. The original Yahoo source supplied the recovery prices.
+
+## 2026-12-02 · 盘中日线被误记为收盘
+
+公开提交 e4c4d6b 将 12-02 点位记为 106.8387。运行 46934397927 的 schedule 在 17:44 UTC 启动，12:44 EST 已计算当天日线，早于收盘。配置含 America/New_York，但实际启动时间与配置不符；平台为何提前触发尚不能从日志确定。代码只验证行情日期，未验证收盘，后续幂等运行跳过已存在的日期。
+
+收盘后独立长桥实现复算 106.63119087720；重新下载 Yahoo 为 106.6311915764。差 -0.2075091228，超过 0.05。当前两源逐股吻合；原运行未保存逐股输入，不能追溯分配每只股票的原始价差。
+
+按 §9.1，错误点位原样保留，历史与成分不改。修复：当前日线必须到美东 17:00 才能进入追加路径，否则非零退出；历史日线可跨日处理。明确 UTC 两班为 22:30 和次日 00:30，冬季美东 17:30/19:30、夏季 18:30/20:30。新增冬夏、边界、跨日、未来日期与拒写测试，挂入记账 CI。以后日志保存逐股输入。该保守时点也适用于提前收盘日。

@@ -108,3 +108,11 @@ gate) fill the book back to N = 20.
 ## 2026-11-23 · Download cache lock
 
 The daily download reported MO OperationalError(database is locked), leaving no usable close. Downloads now run serially to avoid concurrent cache access. Prices, date checks and historical rows are unchanged. The original Yahoo source supplied the recovery prices.
+
+## 2026-12-02 · Intraday bar recorded as a closing level
+
+Commit e4c4d6b recorded 106.8387 for December 2. Scheduled run 46934397927 computed at 17:44 UTC (12:44 EST), before the close, despite the configured New York timezone. The platform trigger discrepancy is not explained by the available logs. The writer checked the bar date but not settlement; later runs skipped the existing date.
+
+Independent Longbridge recomputation: 106.63119087720. A fresh Yahoo download: 106.6311915764. Difference from the ledger: -0.2075091228, beyond 0.05. Current per-stock prices agree; original per-stock inputs were not logged. Under section 9.1 the published numeric row remains unchanged.
+
+The writer now rejects today's bars before 17:00 New York with a nonzero exit, including early-close dates. Explicit UTC schedules are 22:30 and 00:30 next day (17:30/19:30 EST; 18:30/20:30 EDT). Offline regression tests cover both seasons, boundaries, midnight, future dates and unchanged files on refusal. Future writes log per-stock inputs.

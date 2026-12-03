@@ -41,6 +41,21 @@ def bar_date(ts):
     return ts.date().isoformat()
 
 
+def require_settled_bar(date_str, now=None):
+    """Conservative cutoff: 17:00 ET, including early-close sessions.
+
+    A daily bar's date does not prove it is final. Historical bars remain usable
+    across midnight; future bars and today's intraday bars fail closed.
+    """
+    now = now or dt.datetime.now(ET)
+    if now.tzinfo is None:
+        raise ValueError("settlement clock must be timezone-aware")
+    now = now.astimezone(ET)
+    day = dt.date.fromisoformat(date_str)
+    if day > now.date() or (day == now.date() and now.hour < 17):
+        raise ValueError(f"unsettled daily bar {date_str}: clock {now.isoformat()}; require 17:00 ET")
+
+
 def fetch_closes(tickers):
     """Fetch the latest adjusted closes AND the trading date they belong to.
 
@@ -103,6 +118,7 @@ def main():
         print(f"WARNING: nothing recorded: {err} (better a missing day than a stale or estimated price)")
         return
 
+    require_settled_bar(date_str)
     prev = last_logged()
     if prev is not None and date_str <= prev:
         # Equal = today is already in. Earlier = the ledger is append-only and ordered,
@@ -119,6 +135,9 @@ def main():
     div = divisor_on(date_str)
     level = sum(units * closes[t] for t, units in active) / div
 
+    # Preserve exact input prices in the Actions log for future price attribution.
+    import json
+    print(json.dumps({"bar_date": date_str, "closes": closes, "divisor": div}, sort_keys=True))
     LEDGER.mkdir(parents=True, exist_ok=True)
     new = not LEVELS.exists()
     with open(LEVELS, "a", newline="") as f:

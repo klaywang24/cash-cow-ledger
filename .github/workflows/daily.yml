@@ -5,17 +5,11 @@ name: daily index
 # Commit types are strictly separated: this workflow only produces `data:` commits and
 # never touches the rule files.
 on:
+  # UTC is explicit: 17:30/19:30 EST, 18:30/20:30 EDT.
+  # The writer independently rejects unsettled current-day bars.
   schedule:
-    - cron: "30 17 * * 1-5"   # 17:30 New York, shortly after the US close (Mon-Fri)
-      timezone: "America/New_York"
-    # Pinned to Eastern since 2026-10-12 (was 21:30 UTC, which drifted to 16:30 ET every
-    # winter -- thirty minutes after the close, before the closing price had settled).
-    # Backup trigger two hours later (19:30 New York, same trading day; was 23:30 UTC).
-    # Scheduled events are best-effort: a nine-hour Actions incident swallowed the primary
-    # trigger on 2026-08-06. The pipeline is idempotent — if the primary already recorded
-    # the day, this run reads "already recorded, skipping" and commits nothing.
-    - cron: "30 19 * * 1-5"
-      timezone: "America/New_York"
+    - cron: "30 22 * * 1-5"
+    - cron: "30 0 * * 2-6"
   workflow_dispatch:
 
 permissions:
@@ -43,6 +37,7 @@ jobs:
       #  no scheduler ever executed it — a guard nobody runs is a guard that does not exist.)
       - name: regression invariants
         run: |
+          python -m tests.test_settlement_gate
           python -m tests.test_dedup
           python -m tests.test_review_gate
           python -m tests.test_vacancy_divisor
