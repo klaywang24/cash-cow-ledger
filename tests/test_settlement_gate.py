@@ -35,6 +35,19 @@ def run():
             except ValueError:
                 pass
         assert p.read_bytes() == before
+        # A late scheduled run that sees today's intraday bar exits quietly, writes nothing.
+        today = dt.datetime.now(m.ET).date().isoformat()
+        with patch.dict("os.environ", {"GITHUB_EVENT_NAME": "schedule"}), patch.object(m, "LEVELS", p), patch.object(m, "load_active", return_value=[("X",1)]), patch.object(m, "fetch_closes", return_value=({"X":101},today,None)), patch.object(m, "require_settled_bar", side_effect=ValueError("unsettled")):
+            m.main()
+        assert p.read_bytes() == before
+        # ...but a scheduled run with a non-today unsettled bar still fails closed.
+        with patch.dict("os.environ", {"GITHUB_EVENT_NAME": "schedule"}), patch.object(m, "LEVELS", p), patch.object(m, "load_active", return_value=[("X",1)]), patch.object(m, "fetch_closes", return_value=({"X":101},"2099-01-02",None)), patch.object(m, "require_settled_bar", side_effect=ValueError("unsettled")):
+            try:
+                m.main()
+                raise AssertionError("scheduled run accepted a future bar")
+            except ValueError:
+                pass
+        assert p.read_bytes() == before
     # Other writers must call the same gate before fetching/writing.
     from src import open_books as ob, reconstitute as rc
     with tempfile.TemporaryDirectory() as d:
@@ -52,7 +65,7 @@ def run():
         except ValueError:
             pass
         assert gate.called
-    print("PASS settlement gate: winter/summer, boundary, midnight, future, no write")
+    print("PASS settlement gate: winter/summer, boundary, midnight, future, no write, late schedule")
 
 if __name__ == "__main__":
     run()
